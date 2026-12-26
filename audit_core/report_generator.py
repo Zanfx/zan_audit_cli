@@ -866,6 +866,7 @@ def build_markdown_report(
         quarterly = []
 
     cost_stress = bundle.get("cost_stress")
+    has_cost_stress = cost_stress is not None
     if hasattr(cost_stress, "to_dict"):
         cost_stress = cost_stress.to_dict("records")
     elif not isinstance(cost_stress, list):
@@ -930,6 +931,12 @@ def build_markdown_report(
 
     lines.extend(["", "## Cost Stress", ""])
     if cost_stress:
+        lines.append(
+            "Stressed PnL = baseline net PnL - (multiplier - 1) x baseline costs; "
+            "R = stressed PnL / risk_money. R-denominated costs are converted "
+            "using risk_money."
+        )
+        lines.append("")
         lines.extend([
             "| Multiplier | Mean R | Net PnL | Profit Factor |",
             "|---|---:|---:|---:|",
@@ -945,6 +952,11 @@ def build_markdown_report(
                     profit_factor=float(row.get("profit_factor", 0.0)),
                 )
             )
+    elif not has_cost_stress:
+        lines.append(
+            "- Not calculated: no non-zero baseline costs were supplied. Provide "
+            "fees/slippage/cost columns, cost_r/slippage_r, or --extra-cost-r."
+        )
     else:
         lines.append("- Cost stress data unavailable.")
 

@@ -37,6 +37,8 @@ import pandas as pd
 from audit_core.audit_metrics import _profit_factor
 
 _VALID_PERIODS = frozenset({"year", "quarter", "month"})
+_MONEY_COST_COLUMNS = ("fees", "slippage", "cost")
+_R_COST_COLUMNS = ("cost_r", "slippage_r")
 
 
 def cluster_bootstrap_ci(
@@ -128,6 +130,40 @@ def _require_finite_fees(df: pd.DataFrame) -> np.ndarray:
     return fees
 
 
+def _baseline_costs(df: pd.DataFrame) -> np.ndarray:
+    if "risk_money" not in df.columns:
+        raise ValueError("missing required 'risk_money' column for cost calculation")
+
+    risk = pd.to_numeric(df["risk_money"], errors="coerce").to_numpy(dtype=float)
+    if not np.isfinite(risk).all() or (risk <= 0.0).any():
+        raise ValueError("risk_money must contain only finite positive values")
+
+    costs = np.zeros(len(df), dtype=float)
+    for column in _MONEY_COST_COLUMNS + _R_COST_COLUMNS:
+        if column not in df.columns:
+            continue
+
+        raw = df[column]
+        numeric = pd.to_numeric(raw, errors="coerce")
+        invalid = raw.notna() & numeric.isna()
+        if invalid.any():
+            raise ValueError(f"{column} column contains non-numeric values")
+
+        values = numeric.fillna(0.0).to_numpy(dtype=float)
+        if not np.isfinite(values).all():
+            raise ValueError(f"{column} column contains non-finite values")
+        if column in _R_COST_COLUMNS:
+            values = values * risk
+        costs += values
+
+    return costs
+
+
+def has_baseline_costs(df: pd.DataFrame) -> bool:
+    """Return whether the trade log contains any non-zero baseline cost."""
+    return bool(np.any(_baseline_costs(df) != 0.0))
+
+
 def _validate_multipliers(raw_seq: list) -> list[float]:
     if len(raw_seq) == 0:
         raise ValueError("multipliers must not be empty")
@@ -150,10 +186,15 @@ def cost_stress(
     df: pd.DataFrame,
     multipliers: Sequence[float] = (1, 1.5, 2, 3),
 ) -> pd.DataFrame:
-    """Evaluate PnL, mean R, and profit factor across cost multipliers."""
+    """Evaluate metrics after scaling baseline execution costs.
+
+    Stressed PnL = baseline ``pnl_net`` - (multiplier - 1) * baseline costs.
+    Money costs use their supplied units; ``cost_r`` and ``slippage_r`` are
+    converted to money using ``risk_money``. Missing or blank cost fields are
+    treated as zero.
+    """
     _require_non_empty(df)
-    _require_fees(df)
-    fees = _require_finite_fees(df)
+    costs = _baseline_costs(df)
 
     if multipliers is None or isinstance(multipliers, (str, bytes)):
         raise ValueError("multipliers must be a non-empty sequence of non-negative finite numbers")
@@ -170,7 +211,7 @@ def cost_stress(
 
     rows = []
     for raw_m, m in zip(raw_list, mults):
-        stressed_pnl = pnl_base - (m - 1.0) * fees
+        stressed_pnl = pnl_base - (m - 1.0) * costs
         stressed_r = stressed_pnl / risk
 
         gross_profit = float(stressed_pnl[stressed_pnl > 0.0].sum())

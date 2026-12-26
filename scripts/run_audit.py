@@ -6,12 +6,20 @@ import sys
 from pathlib import Path
 from typing import Optional, Sequence
 
+import pandas as pd
+
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from audit_core.audit_metrics import summarize
-from audit_core.audit_scorecard import edge_ci, period_stats, symbol_concentration, cost_stress
+from audit_core.audit_scorecard import (
+    cost_stress,
+    edge_ci,
+    has_baseline_costs,
+    period_stats,
+    symbol_concentration,
+)
 from audit_core.csv_ingestor import load_trade_csv
 from audit_core.report_generator import build_markdown_report
 
@@ -49,13 +57,27 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             work["pnl_net"] = work["pnl_net"] - args.extra_cost_r * work["risk_money"]
             work["r_multiple"] = work["pnl_net"] / work["risk_money"]
 
-        work["fees"] = args.extra_cost_r * work["risk_money"]
+            existing_fees = (
+                pd.to_numeric(work["fees"], errors="coerce")
+                if "fees" in work.columns
+                else pd.Series(0.0, index=work.index)
+            )
+            if "fees" in work.columns:
+                invalid_fees = work["fees"].notna() & existing_fees.isna()
+                if invalid_fees.any():
+                    raise ValueError("fees column contains non-numeric values")
+            work["fees"] = (
+                existing_fees.fillna(0.0)
+                + args.extra_cost_r * work["risk_money"]
+            )
+
+        stress = cost_stress(work) if has_baseline_costs(work) else None
 
         bundle = {
             "summary": summarize(work),
             "concentration": symbol_concentration(work),
             "quarterly_consistency": period_stats(work, "quarter"),
-            "cost_stress": cost_stress(work),
+            "cost_stress": stress,
             "bootstrap_ci": edge_ci(work),
         }
 
