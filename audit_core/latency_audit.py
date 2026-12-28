@@ -51,6 +51,7 @@ def audit_latency_rows(
     for row_number, row in enumerate(rows, start=2):
         case_id = (row.get("id") or "").strip() or str(row_number)
         received_text = (row.get("received_time") or "").strip()
+        decision_text = (row.get("decision_time") or "").strip()
         expected = (row.get("expected") or "").strip() or None
 
         if not received_text:
@@ -64,9 +65,11 @@ def audit_latency_rows(
             )
             if received_time < event_time:
                 actual = "CLOCK_MISMATCH"
+            elif not decision_text:
+                actual = "UNVERIFIABLE"
             else:
                 decision_time = _parse_utc_timestamp(
-                    row.get("decision_time") or "",
+                    decision_text,
                     row_id=case_id,
                     column="decision_time",
                 )
