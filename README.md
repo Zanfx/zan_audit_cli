@@ -35,3 +35,7 @@ Support / Optional Tip
 This tool is free to use. If it helped you spot a flaw in your strategy, you can optionally support future updates:
 - UPI / Buy Me a Coffee / GitHub Sponsors: < 8050779066@kotakbank >
 Disclaimer: Research and educational use only. Sample-dependent and NOT financial advice.
+
+## Acknowledgements / Credits
+
+Synthetic latency edge cases were provided by Pietro Panaro (La Vela Futura).

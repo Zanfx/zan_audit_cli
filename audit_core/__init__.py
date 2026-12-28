@@ -12,9 +12,13 @@ from .audit_metrics import (
     streaks,
     r_mean_over_std,
 )
+from .latency_audit import LatencyAuditResult, audit_latency_csv, audit_latency_rows
 
 __all__ = [
     "load_trade_csv",
+    "LatencyAuditResult",
+    "audit_latency_csv",
+    "audit_latency_rows",
     "summarize",
     "equity_curve",
     "max_drawdown",
